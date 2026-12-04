@@ -109,12 +109,28 @@ async def ask_next_question(message: types.Message, state: FSMContext, is_new_me
         [InlineKeyboardButton(text=opt[0], callback_data=f"diag_answer_{i}")]
         for i, opt in enumerate(question["options"])
     ]
+    buttons.append([InlineKeyboardButton(text="⏭️ Пропустить", callback_data="diag_skip")])
     keyboard = InlineKeyboardMarkup(inline_keyboard=buttons)
 
     if is_new_message:
         await message.answer(question["text"], reply_markup=keyboard)
     else:
         await message.edit_text(question["text"], reply_markup=keyboard)
+
+
+@router.callback_query(F.data == "diag_skip")
+async def process_diag_skip(callback: types.CallbackQuery, state: FSMContext):
+    """Пропускает текущий вопрос диагностики (0 баллов)"""
+    data = await state.get_data()
+    question_index = data.get("question_index", 0)
+    if question_index >= len(DIAGNOSIS_QUESTIONS):
+        await callback.answer("Диагностика уже завершена", show_alert=True)
+        return
+    # Пропуск = 0 баллов за этот ответ
+    new_total = data.get("total_score", 0)
+    await state.update_data(total_score=new_total, question_index=question_index + 1)
+    await callback.answer()
+    await ask_next_question(callback.message, state)
 
 
 @router.callback_query(F.data.startswith("diag_answer_"))

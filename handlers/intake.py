@@ -80,10 +80,35 @@ async def cmd_start_intake(message: types.Message, state: FSMContext):
         "Продолжая, ты принимаешь политику конфиденциальности.\n\n"
         "Давай сначала я соберу информацию о твоей ситуации — это займёт 2 минуты."
     )
-    await message.answer(welcome_text)
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[
+        [InlineKeyboardButton(text="🚀 Начать первичный приём", callback_data="intake_start")],
+        [InlineKeyboardButton(text="⏭️ Пропустить — сразу к диагностике", callback_data="intake_skip")]
+    ])
+    await message.answer(welcome_text, reply_markup=keyboard)
+
+
+@router.callback_query(F.data == "intake_start")
+async def intake_start(callback: types.CallbackQuery, state: FSMContext):
+    """Начинает первичный приём (сбор анамнеза)"""
+    await callback.answer()
     await state.update_data(intake_index=0, intake_data={})
     await state.set_state(Intake.waiting_breakup_date)
-    await ask_intake_question(message, state, 0)
+    await ask_intake_question(callback.message, state, 0)
+
+
+@router.callback_query(F.data == "intake_skip")
+async def intake_skip(callback: types.CallbackQuery, state: FSMContext):
+    """Пропускает первичный приём и переходит сразу к диагностике"""
+    await callback.answer()
+    await callback.message.edit_text(
+        "👍 Хорошо, пропускаем первичный приём. Переходим сразу к диагностике.",
+        reply_markup=None
+    )
+    # Переходим на диагностику без анамнеза
+    await state.update_data(question_index=0, total_score=0)
+    await state.set_state(Diagnosis.waiting_answer)
+    from handlers.start import ask_next_question
+    await ask_next_question(callback.message, state, is_new_message=True)
 
 
 async def ask_intake_question(message: types.Message, state: FSMContext, index: int):
@@ -101,11 +126,33 @@ async def ask_intake_question(message: types.Message, state: FSMContext, index: 
             [InlineKeyboardButton(text=opt[0], callback_data=f"intake_{question['id']}_{opt[1]}")]
             for opt in question["options"]
         ]
+        # Кнопка пропуска текущего вопроса
+        buttons.append([InlineKeyboardButton(text="⏭️ Пропустить вопрос", callback_data="intake_skip_q")])
         keyboard = InlineKeyboardMarkup(inline_keyboard=buttons)
         await message.answer(question["text"], reply_markup=keyboard)
     else:
-        # Текстовый ответ
-        await message.answer(question["text"])
+        # Текстовый ответ с кнопкой пропуска
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="⏭️ Пропустить вопрос", callback_data="intake_skip_q")]
+        ])
+        await message.answer(question["text"], reply_markup=keyboard)
+
+
+@router.callback_query(F.data == "intake_skip_q")
+async def intake_skip_question(callback: types.CallbackQuery, state: FSMContext):
+    """Пропускает текущий вопрос анамнеза (сохраняет пустое значение)"""
+    data = await state.get_data()
+    intake_data = data.get("intake_data", {})
+    intake_index = data.get("intake_index", 0)
+    
+    # Сохраняем пустое значение как "пропущено"
+    current_q = INTAKE_QUESTIONS[intake_index] if intake_index < len(INTAKE_QUESTIONS) else None
+    if current_q:
+        intake_data[current_q["id"]] = "пропущено"
+    
+    await state.update_data(intake_data=intake_data, intake_index=intake_index + 1)
+    await callback.answer()
+    await ask_intake_question(callback.message, state, intake_index + 1)
 
 
 @router.callback_query(F.data.startswith("intake_"))
