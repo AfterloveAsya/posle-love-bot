@@ -62,11 +62,11 @@ def tests_menu_kb():
 
 
 def premium_upsell_kb():
+    from config import PREMIUM_MONTH_PRICE, PREMIUM_YEAR_PRICE
     return InlineKeyboardMarkup(
         inline_keyboard=[
-            [InlineKeyboardButton(text="💳 499₽/месяц", url="https://b2b.cbrpay.ru/AS1B001960PEAB7E8EURMBD7NVIK1JBJ")],
-            [InlineKeyboardButton(text="💳 2990₽/год (выгодно)", url="https://b2b.cbrpay.ru/BS1B000S6GJK30P18TFPD4AC31QUTHUU")],
-            [InlineKeyboardButton(text="✅ Я оплатил(а)", callback_data="confirm_payment")],
+            [InlineKeyboardButton(text=f"💳 {PREMIUM_MONTH_PRICE}₽/месяц", callback_data="buy_month")],
+            [InlineKeyboardButton(text=f"💳 {PREMIUM_YEAR_PRICE}₽/год (выгодно)", callback_data="buy_year")],
             [InlineKeyboardButton(text="🔙 В главное меню", callback_data="main_menu")]
         ]
     )

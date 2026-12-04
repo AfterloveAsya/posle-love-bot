@@ -210,6 +210,49 @@ def activate_premium(user_id: int, days: int = 365):
     return True
 
 
+def deactivate_premium(user_id: int) -> bool:
+    """Отключает Premium-подписку у пользователя"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute('SELECT 1 FROM users WHERE user_id = ?', (user_id,))
+    if not cursor.fetchone():
+        conn.close()
+        return False
+    cursor.execute('UPDATE users SET is_premium = 0, premium_until = NULL WHERE user_id = ?', (user_id,))
+    conn.commit()
+    conn.close()
+    return True
+
+
+def get_premium_users() -> list:
+    """Возвращает список всех Premium-пользователей"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute('SELECT user_id, premium_until, is_premium FROM users WHERE is_premium = 1')
+    rows = cursor.fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_premium_status(user_id: int):
+    """Возвращает детальную информацию о Premium-статусе"""
+    conn = get_connection()
+    cursor = conn.cursor()
+    cursor.execute('SELECT is_premium, premium_until FROM users WHERE user_id = ?', (user_id,))
+    row = cursor.fetchone()
+    conn.close()
+    if not row:
+        return None
+    result = dict(row)
+    result["active"] = False
+    if result["is_premium"] and result["premium_until"]:
+        try:
+            result["active"] = datetime.fromisoformat(result["premium_until"]) > datetime.now()
+        except (ValueError, TypeError):
+            result["active"] = False
+    return result
+
+
 def is_premium(user_id: int) -> bool:
     conn = get_connection()
     cursor = conn.cursor()
